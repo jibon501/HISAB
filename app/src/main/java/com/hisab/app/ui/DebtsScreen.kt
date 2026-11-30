@@ -2,6 +2,7 @@
 
 package com.hisab.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,33 +78,18 @@ import com.hisab.app.data.HistoryItem
 import com.hisab.app.data.fmtDate
 
 /**
- * "ধার" ট্যাবের একটি পেজ (দিছি বা নিছি): উপরে দিছি | নিছি বাছাই, নিচে সেটার তালিকা।
- * দিছি ও নিছি আলাদা পেজ, তাই স্লাইড করে এক থেকে অন্যটিতে যাওয়া যায়।
- * চিপ চাপলে [onKindChange] দিয়ে মূল পেজার ওই পেজে যায়
+ * "ধার" ট্যাবের একটি পেজ (দিছি বা নিছি)। দিছি ও নিছি আলাদা পেজ, তাই স্লাইড করে এক থেকে অন্যটিতে যাওয়া যায়।
+ * উপরের দিছি | নিছি বাছাই বক্স ও ভাসমান "+" এই পেজে নেই, ওগুলো বাইরের কাঠামোয় স্থির থাকে (শুধু বাছাই-সবুজ অংশটা সরে)।
+ * [addTick] বাড়লে নতুন ধারের ফর্ম খোলে
  */
 @Composable
-fun DebtsScreen(vm: HisabViewModel, kind: String, onKindChange: (String) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = kind == Kind.LENT,
-                onClick = { onKindChange(Kind.LENT) },
-                label = { Text("দিছি", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
-                modifier = Modifier.weight(1f),
-            )
-            FilterChip(
-                selected = kind == Kind.LOAN,
-                onClick = { onKindChange(Kind.LOAN) },
-                label = { Text("নিছি", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Box(Modifier.weight(1f)) { DebtsPane(vm, kind) }
-    }
+fun DebtsScreen(vm: HisabViewModel, kind: String, addTick: Int) {
+    // উপরে বাছাই বক্সের জায়গা ছাড়া হয়
+    Box(Modifier.fillMaxSize().padding(top = DEBT_HEADER_HEIGHT)) { DebtsPane(vm, kind, addTick) }
 }
+
+/** উপরের স্থির দিছি | নিছি বাছাই বক্সের জন্য ছাড়া উচ্চতা */
+val DEBT_HEADER_HEIGHT = 52.dp
 
 /** তালিকার একটি সারি: একজন ব্যক্তি (দেওয়া ও নেওয়া মিলিয়ে) */
 private class PersonRow(
@@ -119,9 +105,11 @@ private class PersonRow(
  * দেওয়া থেকে নেওয়া বেশি হলে অতিরিক্তটা নিছি ট্যাবে আসে (উল্টোটাও)। ক্লিয়ার হলে ধূসর ও কাটা দাগে থাকে।
  */
 @Composable
-private fun DebtsPane(vm: HisabViewModel, kind: String) {
+private fun DebtsPane(vm: HisabViewModel, kind: String, addTick: Int) {
     var editPerson by remember { mutableStateOf<String?>(null) }
     var showAdd by remember(kind) { mutableStateOf(false) }
+    // বাইরের ভাসমান "+" চাপলে addTick বাড়ে, তখন ফর্ম খোলে
+    LaunchedEffect(addTick) { if (addTick > 0) showAdd = true }
     val lent = kind == Kind.LENT
     val eps = 0.0001
 
@@ -139,12 +127,6 @@ private fun DebtsPane(vm: HisabViewModel, kind: String) {
     Scaffold(
         // উপরের অংশের জায়গা বাইরের কাঠামোই ধরে, তাই এখানে আলাদা ইনসেট নেই
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        // ভাসমান "+": নতুন ধার (দিছি / নিছি) যোগ
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAdd = true }) {
-                Icon(Icons.Default.Add, contentDescription = "নতুন যোগ")
-            }
-        },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             if (rows.isEmpty()) {
