@@ -111,7 +111,7 @@ fun DashboardScreen(vm: HisabViewModel, isCurrent: Boolean = true) {
             SummaryCard("ডিপিএস মোট", s.dps, Indigo600, Indigo50, Icons.Default.Savings, Modifier.weight(1f).fillMaxHeight()) { detail = Detail.DPS }
             SummaryCard("সম্পদ", s.asset, Amber700, Amber50, Icons.Default.Landscape, Modifier.weight(1f).fillMaxHeight()) { detail = Detail.ASSET }
         }
-        // "অন্যান্য" অ্যাকাউন্টের ব্যালেন্স ০ হলে কার্ডটি দেখানো হয় না
+        // "অন্যান্য"-এর ব্যালেন্স ০ হলে কার্ড লুকানো; ০ ছাড়া (ধনাত্মক বা ঋণাত্মক) থাকলে দেখায়
         if (s.other != 0.0) {
             SummaryCard("অন্যান্য", s.other, Slate600, Slate100, Icons.Default.MoreHoriz, Modifier.fillMaxWidth().weight(0.7f)) { detail = Detail.OTHER }
         }
@@ -156,10 +156,10 @@ private fun rowsFor(d: Detail, vm: HisabViewModel): List<DRow> {
         Detail.LENT -> owed(Kind.LENT)
         Detail.DPS -> accounts("dps")
         Detail.ASSET -> vm.accounts
-            .filter { it.type !in ASSET_EXCLUDED_TYPES && it.name != OTHER_ACCOUNT && it.balance != 0.0 }
+            .filter { it.type !in ASSET_EXCLUDED_TYPES && it.name != OTHER_ACCOUNT && it.type != "other" && it.balance != 0.0 }
             .map { DRow(it.name, it.balance) }
         Detail.OTHER -> vm.accounts
-            .filter { it.name == OTHER_ACCOUNT && it.balance != 0.0 }
+            .filter { (it.name == OTHER_ACCOUNT || it.type == "other") && it.balance != 0.0 }
             .map { DRow(it.name, it.balance) }
         Detail.EXPENSE -> vm.monthExpenses.map {
             DRow(

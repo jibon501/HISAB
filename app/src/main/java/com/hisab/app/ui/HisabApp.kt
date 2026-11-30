@@ -1,5 +1,9 @@
 package com.hisab.app.ui
 
+import com.hisab.app.data.Kind
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,6 +64,12 @@ import kotlinx.coroutines.launch
 
 private data class NavTab(val label: String, val icon: ImageVector)
 
+/** পেজার-এ মোট ৬টি পেজ: ড্যাশবোর্ড, দিছি, নিছি, লগবুক, নোট, অ্যাকাউন্ট ("ধার" ট্যাব = দিছি + নিছি) */
+private const val PAGE_COUNT = 6
+
+/** পেজের নম্বর → নিচের ৫টি ট্যাবের কোনটি */
+private fun pageToTab(page: Int) = when (page) { 0 -> 0; 1, 2 -> 1; 3 -> 2; 4 -> 3; else -> 4 }
+
 private val TABS = listOf(
     NavTab("ড্যাশবোর্ড", Icons.Default.Dashboard),
     NavTab("ধার", Icons.Default.SwapVert), // ভেতরে দিছি / নিছি বাছাই
@@ -74,8 +84,21 @@ private val TABS = listOf(
  */
 @Composable
 fun HisabApp(vm: HisabViewModel = viewModel()) {
-    val pager = rememberPagerState(pageCount = { TABS.size })
+    val pager = rememberPagerState(pageCount = { PAGE_COUNT })
     val scope = rememberCoroutineScope()
+    // ধার ট্যাবে সবশেষ কোন পেজে (দিছি=১ / নিছি=২) ছিলাম; ট্যাবে আবার চাপলে সেখানেই ফেরে
+    var lastDebtPage by remember { mutableIntStateOf(1) }
+    if (pager.currentPage in 1..2) lastDebtPage = pager.currentPage
+    val currentTab = pageToTab(pager.currentPage)
+
+    // পেজ বদলাতে স্ক্রিনের ৩০% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
+    val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.3f)
+    val fling = remember(baseFling) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float =
+                with(baseFling) { performFling(0f) }
+        }
+    }
     // ব্যাক চাপলে আগে ড্যাশবোর্ডে ফিরবে, ড্যাশবোর্ডে থাকলে তবেই অ্যাপ বন্ধ হবে
     BackHandler(enabled = pager.currentPage != 0) {
         scope.launch { pager.animateScrollToPage(0) }
@@ -92,7 +115,7 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
                     HorizontalDivider(color = Slate200)
                     Row(Modifier.fillMaxWidth().height(52.dp)) {
                         TABS.forEachIndexed { i, t ->
-                            val selected = pager.currentPage == i
+                            val selected = currentTab == i
                             val tint = if (selected) Emerald700 else Slate500
                             Column(
                                 Modifier
@@ -101,7 +124,11 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                    ) { scope.launch { pager.animateScrollToPage(i) } },
+                                    ) {
+                                        // ট্যাব → পেজ: ধার = সবশেষ দেখা দিছি/নিছি, বাকিগুলো ক্রমানুযায়ী
+                                        val target = when (i) { 0 -> 0; 1 -> lastDebtPage; 2 -> 3; 3 -> 4; else -> 5 }
+                                        if (pager.currentPage != target) scope.launch { pager.animateScrollToPage(target) }
+                                    },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -134,16 +161,18 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
         HorizontalPager(
             state = pager,
             modifier = Modifier.padding(pad),
-            beyondViewportPageCount = TABS.size,
+            beyondViewportPageCount = PAGE_COUNT,
+            flingBehavior = fling,
             // পেজ ছোট হলে পেজার ডিফল্টভাবে মাঝখানে বসায়; তাই উপরে বসাতে হয়
             verticalAlignment = Alignment.Top,
         ) { page ->
             Box(Modifier.fillMaxSize()) {
                 when (page) {
                     0 -> DashboardScreen(vm, isCurrent = pager.currentPage == 0)
-                    1 -> DebtsScreen(vm)
-                    2 -> TransactionsScreen(vm)
-                    3 -> NotesScreen(vm)
+                    1 -> DebtsScreen(vm, Kind.LENT) { k -> scope.launch { pager.animateScrollToPage(if (k == Kind.LENT) 1 else 2) } }
+                    2 -> DebtsScreen(vm, Kind.LOAN) { k -> scope.launch { pager.animateScrollToPage(if (k == Kind.LENT) 1 else 2) } }
+                    3 -> TransactionsScreen(vm)
+                    4 -> NotesScreen(vm)
                     else -> AccountsScreen(vm)
                 }
             }

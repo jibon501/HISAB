@@ -76,10 +76,13 @@ import com.hisab.app.data.Kind
 import com.hisab.app.data.HistoryItem
 import com.hisab.app.data.fmtDate
 
-/** একটি "ধার" ট্যাব: উপরে দিছি | নিছি বাছাই, নিচে সেটার তালিকা। ভাসমান "+" বাছা ধরনে নতুন ধার যোগ করে */
+/**
+ * "ধার" ট্যাবের একটি পেজ (দিছি বা নিছি): উপরে দিছি | নিছি বাছাই, নিচে সেটার তালিকা।
+ * দিছি ও নিছি আলাদা পেজ, তাই স্লাইড করে এক থেকে অন্যটিতে যাওয়া যায়।
+ * চিপ চাপলে [onKindChange] দিয়ে মূল পেজার ওই পেজে যায়
+ */
 @Composable
-fun DebtsScreen(vm: HisabViewModel) {
-    var kind by rememberSaveable { mutableStateOf(Kind.LENT) }
+fun DebtsScreen(vm: HisabViewModel, kind: String, onKindChange: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -87,13 +90,13 @@ fun DebtsScreen(vm: HisabViewModel) {
         ) {
             FilterChip(
                 selected = kind == Kind.LENT,
-                onClick = { kind = Kind.LENT },
+                onClick = { onKindChange(Kind.LENT) },
                 label = { Text("দিছি", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
                 modifier = Modifier.weight(1f),
             )
             FilterChip(
                 selected = kind == Kind.LOAN,
-                onClick = { kind = Kind.LOAN },
+                onClick = { onKindChange(Kind.LOAN) },
                 label = { Text("নিছি", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
                 modifier = Modifier.weight(1f),
             )
