@@ -91,8 +91,8 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
     if (pager.currentPage in 1..2) lastDebtPage = pager.currentPage
     val currentTab = pageToTab(pager.currentPage)
 
-    // পেজ বদলাতে স্ক্রিনের ৩০% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
-    val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.3f)
+    // পেজ বদলাতে স্ক্রিনের ১৫% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
+    val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.15f)
     val fling = remember(baseFling) {
         object : TargetedFlingBehavior {
             override suspend fun ScrollScope.performFling(
