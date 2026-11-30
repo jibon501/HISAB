@@ -3,7 +3,7 @@ package com.hisab.app.ui
 import com.hisab.app.data.Kind
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.gestures.ScrollScope
-import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -94,7 +94,12 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
     // পেজ বদলাতে স্ক্রিনের ৩০% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
     val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.3f)
     val fling = remember(baseFling) {
-        object : FlingBehavior {
+        object : TargetedFlingBehavior {
+            override suspend fun ScrollScope.performFling(
+                initialVelocity: Float,
+                onRemainingDistanceUpdated: (Float) -> Unit,
+            ): Float = with(baseFling) { performFling(0f, onRemainingDistanceUpdated) }
+
             override suspend fun ScrollScope.performFling(initialVelocity: Float): Float =
                 with(baseFling) { performFling(0f) }
         }
