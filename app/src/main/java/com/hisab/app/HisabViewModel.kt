@@ -99,9 +99,10 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
                 shop = owed(Kind.SHOP),
                 dps = sum("dps"),
                 asset = accs
-                    .filter { it.type !in setOf("cash", "mobile", "bank", "dps") && it.name != OTHER_ACCOUNT }
+                    .filter { it.type !in setOf("cash", "mobile", "bank", "dps") && it.name != OTHER_ACCOUNT && it.type != "other" }
                     .sumOf { it.balance },
-                other = accs.filter { it.name == OTHER_ACCOUNT }.sumOf { it.balance },
+                // "অন্যান্য" নামের অ্যাকাউন্ট ও "অন্যান্য" ধরনের সব অ্যাকাউন্ট (অ্যাকাউন্ট ট্যাবের "অন্যান্য" গ্রুপের মতো)
+                other = accs.filter { it.name == OTHER_ACCOUNT || it.type == "other" }.sumOf { it.balance },
                 monthExpense = month.sumOf { it.amount },
                 monthBaki = month.sumOf { it.remaining },
             ),
