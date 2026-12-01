@@ -79,4 +79,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+
+    // বায়োমেট্রিক লক (আঙুলের ছাপ/মুখ); fragment নতুন ভার্সনে আলাদা দেওয়া হলো, activity-compose-এর সঙ্গে মেলানোর জন্য
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 }
