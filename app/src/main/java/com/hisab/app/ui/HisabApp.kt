@@ -100,7 +100,7 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
     var addTickLent by remember { mutableIntStateOf(0) }
     var addTickLoan by remember { mutableIntStateOf(0) }
 
-    // পেজ বদলাতে স্ক্রিনের ৩০% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
+    // পেজ বদলাতে স্ক্রিনের ২০% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
     val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.2f)
     val fling = remember(baseFling) {
         object : TargetedFlingBehavior {

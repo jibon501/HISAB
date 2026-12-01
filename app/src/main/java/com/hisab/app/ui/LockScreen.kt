@@ -1,5 +1,11 @@
 package com.hisab.app.ui
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.biometric.BiometricManager
@@ -40,6 +46,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.delay
+
+/** "পিন ভুলে গেছেন" চাপলে এই মাস্টার পাসওয়ার্ড দিলে নতুন পিন সেট করা যায় */
+private const val MASTER_PASSWORD = "1234"
+
+/** পিন ভুলে যাওয়ার ধাপ */
+private enum class ForgotStep { None, Master, NewPin, Confirm }
 
 /** কনটেক্স্ট থেকে অ্যাক্টিভিটি খুঁজে বের করে (বায়োমেট্রিক প্রম্পটের জন্য দরকার) */
 fun Context.findFragmentActivity(): FragmentActivity? {
@@ -84,6 +96,9 @@ fun LockScreen(onUnlock: () -> Unit) {
     val activity = remember { ctx.findFragmentActivity() }
     var entered by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    var forgot by remember { mutableStateOf(ForgotStep.None) }
+    var firstPin by remember { mutableStateOf("") }
+    var resetError by remember { mutableStateOf<String?>(null) }
     val bioReady = AppSettings.biometric && remember { biometricAvailable(ctx) }
 
     fun askBiometric() {
@@ -152,8 +167,67 @@ fun LockScreen(onUnlock: () -> Unit) {
                     if (entered.isNotEmpty()) entered = entered.dropLast(1)
                 }
             }
+            // পিনের নিচে ছোট লিংক
+            TextButton(
+                onClick = { resetError = null; forgot = ForgotStep.Master },
+                modifier = Modifier.padding(top = 8.dp),
+            ) { Text("পিন ভুলে গেছেন", fontSize = 12.sp, color = Slate500) }
+
+            // ---- পিন রিসেট: মাস্টার পাসওয়ার্ড → নতুন পিন → আবার নতুন পিন ----
+            when (forgot) {
+                ForgotStep.None -> {}
+                ForgotStep.Master -> MasterPasswordDialog(resetError, { forgot = ForgotStep.None }) { pw ->
+                    if (pw == MASTER_PASSWORD) { resetError = null; forgot = ForgotStep.NewPin }
+                    else resetError = "ভুল মাস্টার পাসওয়ার্ড"
+                }
+                ForgotStep.NewPin -> PinPrompt(
+                    "নতুন ৪ সংখ্যার পিন",
+                    resetError,
+                    { forgot = ForgotStep.None },
+                ) { pin -> resetError = null; firstPin = pin; forgot = ForgotStep.Confirm }
+                ForgotStep.Confirm -> PinPrompt(
+                    "পিনটি আবার লিখুন",
+                    null,
+                    { forgot = ForgotStep.None },
+                ) { again ->
+                    if (again == firstPin) {
+                        AppSettings.setPin(again) // নতুন পিন সেট হয়ে অ্যাপ খুলে যায়
+                        forgot = ForgotStep.None
+                        onUnlock()
+                    } else {
+                        resetError = "দুটি পিন মেলেনি, আবার লিখুন"
+                        forgot = ForgotStep.NewPin
+                    }
+                }
+            }
         }
     }
+}
+
+/** মাস্টার পাসওয়ার্ডের বক্স: ঠিক হলে নতুন পিনের ধাপে যায় */
+@Composable
+private fun MasterPasswordDialog(error: String?, onCancel: () -> Unit, onSubmit: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("পিন রিসেট") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; },
+                    singleLine = true,
+                    label = { Text("মাস্টার পাসওয়ার্ড") },
+                    isError = error != null,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSubmit(text) }) { Text("ঠিক আছে") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("বাতিল") } },
+    )
 }
 
 /** পিন প্যাডের একটি গোল বোতাম: সংখ্যা বা আইকন */

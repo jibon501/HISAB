@@ -176,7 +176,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
 
 /** ৪ সংখ্যা লিখলেই নিজে থেকে [onComplete] ডাকে; লেখা বিন্দু আকারে ঢাকা থাকে */
 @Composable
-private fun PinPrompt(title: String, error: String?, onCancel: () -> Unit, onComplete: (String) -> Unit) {
+internal fun PinPrompt(title: String, error: String?, onCancel: () -> Unit, onComplete: (String) -> Unit) {
     var value by remember(title, error) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onCancel,
