@@ -101,7 +101,7 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
     var addTickLoan by remember { mutableIntStateOf(0) }
 
     // পেজ বদলাতে স্ক্রিনের ৩০% টানতে হবে; ঝটকার গতিবেগ ধরা হয় না, তাই হালকা টানে পেজ বদলায় না
-    val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.20f)
+    val baseFling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.3f)
     val fling = remember(baseFling) {
         object : TargetedFlingBehavior {
             override suspend fun ScrollScope.performFling(
@@ -124,7 +124,7 @@ fun HisabApp(vm: HisabViewModel = viewModel()) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             // ছোট নিচের বার: নিজের তৈরি (সিস্টেমের NavigationBar-এর উচ্চতা ৮০dp, সেটা বেশি বড়)
-            Surface(color = Color.White, shadowElevation = 6.dp) {
+            Surface(color = CardSurface, shadowElevation = 6.dp) {
                 Column {
                     HorizontalDivider(color = Slate200)
                     Row(Modifier.fillMaxWidth().height(52.dp)) {
