@@ -38,7 +38,7 @@ object AppSettings {
         biometric = hasPin && prefs.getBoolean("bio", false)
     }
 
-    fun setDark(value: Boolean) {
+    fun updateDark(value: Boolean) {
         dark = value
         prefs.edit().putBoolean("dark", value).apply()
     }
@@ -64,7 +64,7 @@ object AppSettings {
         biometric = false
     }
 
-    fun setBiometric(value: Boolean) {
+    fun updateBiometric(value: Boolean) {
         biometric = value && hasPin
         prefs.edit().putBoolean("bio", biometric).apply()
     }

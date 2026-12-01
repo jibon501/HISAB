@@ -62,13 +62,13 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = !AppSettings.dark,
-                        onClick = { AppSettings.setDark(false) },
+                        onClick = { AppSettings.updateDark(false) },
                         label = { Text("দিন") },
                         leadingIcon = { Icon(Icons.Default.LightMode, null) },
                     )
                     FilterChip(
                         selected = AppSettings.dark,
-                        onClick = { AppSettings.setDark(true) },
+                        onClick = { AppSettings.updateDark(true) },
                         label = { Text("রাত") },
                         leadingIcon = { Icon(Icons.Default.DarkMode, null) },
                     )
@@ -113,11 +113,11 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                         enabled = AppSettings.hasPin && bioAvailable,
                         onCheckedChange = { on ->
                             if (!on) {
-                                AppSettings.setBiometric(false)
+                                AppSettings.updateBiometric(false)
                             } else {
                                 // চালুর আগে একবার যাচাই, যাতে সত্যিই কাজ করে নিশ্চিত হওয়া যায়
                                 val act = ctx.findFragmentActivity()
-                                if (act != null) showBiometricPrompt(act, "বায়োমেট্রিক চালু করুন") { AppSettings.setBiometric(true) }
+                                if (act != null) showBiometricPrompt(act, "বায়োমেট্রিক চালু করুন") { AppSettings.updateBiometric(true) }
                             }
                         },
                     )
