@@ -1,5 +1,7 @@
 package com.hisab.app.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Settings
 import android.Manifest
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +46,7 @@ import com.hisab.app.HisabViewModel
 fun ExcelBar(vm: HisabViewModel, onTransfer: () -> Unit) {
     val ctx = LocalContext.current
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) } // ব্যাকআপের তালিকা খোলা আছে কি না
     var backups by remember { mutableStateOf<List<BackupStore.Item>>(emptyList()) }
 
@@ -102,7 +105,12 @@ fun ExcelBar(vm: HisabViewModel, onTransfer: () -> Unit) {
             onClick = { withPermission { openList() } },
             modifier = Modifier.weight(1f),
         ) { Text("ইম্পোর্ট") }
+        // সেটিং: থিম, পিন, বায়োমেট্রিক, ভার্সন
+        IconButton(onClick = { showSettings = true }) {
+            Icon(Icons.Default.Settings, contentDescription = "সেটিং")
+        }
     }
+    if (showSettings) SettingsDialog(onDismiss = { showSettings = false })
 
     if (picking) {
         AlertDialog(

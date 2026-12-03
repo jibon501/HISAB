@@ -99,7 +99,7 @@ fun AccountsScreen(vm: HisabViewModel) {
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
                                 .clickable { viewing = a },
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            colors = CardDefaults.cardColors(containerColor = CardSurface),
                             border = BorderStroke(1.dp, Slate200),
                         ) {
                             Row(
