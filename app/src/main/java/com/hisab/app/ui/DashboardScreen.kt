@@ -1,5 +1,7 @@
 package com.hisab.app.ui
 
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -117,6 +119,10 @@ fun DashboardScreen(vm: HisabViewModel, isCurrent: Boolean = true) {
         }
     }
 
+    // "এই মাসের খরচ" বক্সের নিচের "+" চাপলে নতুন লেনদেনের ফর্ম
+    var showAdd by remember { mutableStateOf(false) }
+    if (showAdd) AddTxnFlow(vm) { showAdd = false }
+
     detail?.let { d ->
         DetailDialog(
             rows = rowsFor(d, vm),
@@ -124,6 +130,8 @@ fun DashboardScreen(vm: HisabViewModel, isCurrent: Boolean = true) {
             baki = if (d == Detail.EXPENSE) s.monthBaki else null,
             onEdit = { kind, person -> history = kind to person },
             onPay = { id -> paying = id },
+            // নতুন লেনদেনের "+" শুধু মাসের খরচ বক্সে
+            onAdd = if (d == Detail.EXPENSE) ({ showAdd = true }) else null,
             onDismiss = { detail = null },
         )
     }
@@ -178,6 +186,7 @@ private fun DetailDialog(
     baki: Double?,
     onEdit: (kind: String, person: String) -> Unit,
     onPay: (debtId: Long) -> Unit,
+    onAdd: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -228,6 +237,14 @@ private fun DetailDialog(
                                 }
                                 Text(tk(row.value), fontWeight = FontWeight.Bold)
                             }
+                        }
+                    }
+                }
+                // বক্সের নিচে মাঝখানে "+": নতুন লেনদেন
+                if (onAdd != null) {
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        FilledTonalIconButton(onClick = onAdd) {
+                            Icon(Icons.Default.Add, contentDescription = "নতুন লেনদেন")
                         }
                     }
                 }

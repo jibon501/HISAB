@@ -83,9 +83,6 @@ private val RED = Color(0xFFC62828)
 /** আয়-ব্যয়ের তালিকা, খাত অনুযায়ী ফিল্টার ও ট্রান্সফার */
 @Composable
 fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
-    var showAdd by remember { mutableStateOf(false) }
-    // উপরের "নতুন লেনদেন" বাটন চাপলে ফর্ম খোলে
-    LaunchedEffect(addTick) { if (addTick > 0) showAdd = true }
     var menu by remember { mutableStateOf(false) }
     var showCats by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Txn?>(null) }
@@ -146,11 +143,6 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
                 },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAdd = true }) {
-                Icon(Icons.Default.Add, contentDescription = "নতুন লেনদেন")
-            }
-        },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             if (vm.txns.isEmpty()) {
@@ -158,9 +150,9 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
                     Text("কোনো লেনদেন নেই")
                 }
             } else {
-                // নিচে একটু ফাঁকা রাখা হয়েছে, যাতে শেষ সারি (+) বাটন ও মোটের নিচে ঢাকা না পড়ে
+                // নিচে একটু ফাঁকা রাখা হয়েছে, যাতে শেষ সারি মোটের নিচে ঢাকা না পড়ে
                 val ls = rememberLazyListState()
-                LazyColumn(state = ls, userScrollEnabled = ls.overflowing, contentPadding = PaddingValues(bottom = 88.dp)) {
+                LazyColumn(state = ls, userScrollEnabled = ls.overflowing, contentPadding = PaddingValues(bottom = 40.dp)) {
                     itemsIndexed(vm.txns, key = { _, t -> t.id }) { i, t -> TxnRow(t, i) { toDelete = t } }
                 }
             }
@@ -175,29 +167,6 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
         }
     }
 
-    if (showAdd) {
-        AddTxnDialog(
-            accounts = vm.accounts,
-            expenseCats = vm.categories.filter { it.kind == "expense" }.map { it.name },
-            incomeCats = vm.categories.filter { it.kind == "income" }.map { it.name },
-            // আগে সেভ করা ধারের নাম (সাম্প্রতিক আগে), সাজেশনের জন্য
-            personSuggestions = vm.debts.values.flatten().sortedByDescending { it.id }.map { it.person }.distinct(),
-            onDismiss = { showAdd = false },
-            onSave = { n ->
-                when (n.type) {
-                    "lent" -> vm.addDebt(Kind.LENT, n.person, n.note, n.splits, n.date)
-                    "loan" -> vm.addDebt(Kind.LOAN, n.person, n.note, n.splits, n.date)
-                    else -> {
-                        // তালিকায় না থাকা নতুন খাত লিখলে নিজে থেকে সেভ হয়ে যায়
-                        vm.addCategory(n.category, if (n.type == "debit") "expense" else "income")
-                        if (n.baki) vm.addBakiExpense(n.splits.sumOf { it.second }, n.category, n.note, n.date)
-                        else vm.addTxns(n.type, n.splits, n.category, n.note, n.date)
-                    }
-                }
-                showAdd = false
-            },
-        )
-    }
     if (showPdf) {
         PdfDialog(
             vm = vm,
@@ -315,6 +284,35 @@ private fun TypeButton(label: String, selected: Boolean, modifier: Modifier, onC
             color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
         )
     }
+}
+
+/**
+ * নতুন লেনদেনের ফর্ম ও সেভের কাজ। ড্যাশবোর্ডের "এই মাসের খরচ" বক্সের নিচের "+" থেকে খোলে।
+ * সেভ হলে বা বাতিলে [onDismiss] ডাকে
+ */
+@Composable
+fun AddTxnFlow(vm: HisabViewModel, onDismiss: () -> Unit) {
+    AddTxnDialog(
+        accounts = vm.accounts,
+        expenseCats = vm.categories.filter { it.kind == "expense" }.map { it.name },
+        incomeCats = vm.categories.filter { it.kind == "income" }.map { it.name },
+        // আগে সেভ করা ধারের নাম (সাম্প্রতিক আগে), সাজেশনের জন্য
+        personSuggestions = vm.debts.values.flatten().sortedByDescending { it.id }.map { it.person }.distinct(),
+        onDismiss = onDismiss,
+        onSave = { n ->
+            when (n.type) {
+                "lent" -> vm.addDebt(Kind.LENT, n.person, n.note, n.splits, n.date)
+                "loan" -> vm.addDebt(Kind.LOAN, n.person, n.note, n.splits, n.date)
+                else -> {
+                    // তালিকায় না থাকা নতুন খাত লিখলে নিজে থেকে সেভ হয়ে যায়
+                    vm.addCategory(n.category, if (n.type == "debit") "expense" else "income")
+                    if (n.baki) vm.addBakiExpense(n.splits.sumOf { it.second }, n.category, n.note, n.date)
+                    else vm.addTxns(n.type, n.splits, n.category, n.note, n.date)
+                }
+            }
+            onDismiss()
+        },
+    )
 }
 
 @Composable
