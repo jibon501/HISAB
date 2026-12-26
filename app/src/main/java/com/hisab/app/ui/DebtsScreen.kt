@@ -213,8 +213,8 @@ private fun DebtsPane(vm: HisabViewModel, kind: String, addTick: Int) {
             giveAccounts = vm.accounts.withMoney(),
             takeAccounts = vm.accounts,
             onDismiss = { editPerson = null },
-            onSave = { name, splits ->
-                vm.savePersonEdit(r.person, name, payKind, splits)
+            onSave = { name, note, splits ->
+                vm.savePersonEdit(r.person, name, payKind, splits, note)
                 editPerson = null
             },
             onNewDebt = { newKind, name, note, splits ->
@@ -246,7 +246,7 @@ private fun DebtEditDialog(
     giveAccounts: List<Account>,
     takeAccounts: List<Account>,
     onDismiss: () -> Unit,
-    onSave: (name: String, splits: List<Pair<Long, Double>>) -> Unit,
+    onSave: (name: String, note: String, splits: List<Pair<Long, Double>>) -> Unit,
     onNewDebt: (kind: String, name: String, note: String, splits: List<Pair<Long?, Double>>) -> Unit,
     allAccounts: List<Account>, // লাইন এডিটে অ্যাকাউন্ট বদলানোর জন্য
     onEditEntry: (ref: Long, amount: Double, date: java.time.LocalDate, accountId: Long?) -> Unit,
@@ -375,7 +375,7 @@ private fun DebtAddScreen(
     giveAccounts: List<Account>,
     takeAccounts: List<Account>,
     onCancel: () -> Unit,
-    onSave: (name: String, splits: List<Pair<Long, Double>>) -> Unit,
+    onSave: (name: String, note: String, splits: List<Pair<Long, Double>>) -> Unit,
     onNewDebt: (kind: String, name: String, note: String, splits: List<Pair<Long?, Double>>) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -399,7 +399,7 @@ private fun DebtAddScreen(
             when {
                 n.isEmpty() -> ctx.toast("নাম খালি রাখা যাবে না")
                 splits.any { it.first == null } -> ctx.toast("প্রতিটি টাকার জন্য অ্যাকাউন্ট সিলেক্ট করুন")
-                isRepay -> onSave(n, splits.map { (it.first as Account).id to it.second })
+                isRepay -> onSave(n, note.trim(), splits.map { (it.first as Account).id to it.second })
                 splits.isEmpty() -> ctx.toast("টাকার পরিমাণ দিন")
                 else -> onNewDebt(newKind, n, note.trim(), splits.map { it.first?.id to it.second })
             }
@@ -427,8 +427,8 @@ private fun DebtAddScreen(
             onChange = { lines = it },
             accountLabel = if (give) "অ্যাকাউন্ট থেকে কাটবে" else "অ্যাকাউন্টে জমা হবে",
         )
-        // নোট শুধু নতুন ধারে; এটাই ধার ট্যাবে মোটের নিচে কমেন্টস হয়ে দেখা যায়
-        if (!isRepay) TextInput(note, { note = it }, "নোট (কমেন্টস)")
+        // নোট নতুন ধার ও ফেরত — দুই ক্ষেত্রেই; ধার ট্যাবে মোটের নিচে কমেন্টস হয়ে দেখা যায়
+        TextInput(note, { note = it }, "নোট (কমেন্টস)")
     }
 }
 

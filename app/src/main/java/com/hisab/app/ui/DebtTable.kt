@@ -77,7 +77,7 @@ fun DebtTable(person: String, entries: List<HistoryItem>, onEntryClick: ((Histor
             else Text("$label=${tk(amount)}", fontWeight = FontWeight.Bold)
         }
         // কমেন্টস থাকলে মোটের নিচে "লেনদেনের তারিখ - কমেন্টস"
-        entries.filter { it.comment.isNotBlank() }.forEach { h ->
+        entries.filter { it.comment.isNotBlank() }.distinctBy { it.date.take(10) to it.comment }.forEach { h ->
             Text("${fmtDateShort(h.date)} - ${h.comment}", fontSize = 12.sp, color = Color.Gray)
         }
     }

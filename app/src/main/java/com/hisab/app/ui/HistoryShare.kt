@@ -23,7 +23,7 @@ fun buildHistoryBitmap(person: String, items: List<HistoryItem>): Bitmap {
     val rowH = 72f
     val headH = 150f
     val footH = 110f
-    val comments = items.filter { it.comment.isNotBlank() }
+    val comments = items.filter { it.comment.isNotBlank() }.distinctBy { it.date.take(10) to it.comment }
     val height = (headH + rowH * items.size + footH + 40f * comments.size).toInt()
 
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -116,7 +116,7 @@ fun shareText(ctx: Context, person: String, items: List<HistoryItem>) {
         }
         val (totalLabel, totalAmount) = debtTotal(remaining)
         append("$totalLabel=${tk(totalAmount)}")
-        items.filter { it.comment.isNotBlank() }.forEach { h ->
+        items.filter { it.comment.isNotBlank() }.distinctBy { it.date.take(10) to it.comment }.forEach { h ->
             append("\n${fmtDateShort(h.date)} - ${h.comment}")
         }
     }
