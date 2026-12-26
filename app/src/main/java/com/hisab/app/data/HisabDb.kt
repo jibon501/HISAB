@@ -117,8 +117,9 @@ fun repayLabel(kind: String): String = if (kind == Kind.LENT) "ফেরত ন�
  * ভার্সন ৪: সম্পদের অধীনে ডিফল্ট "অন্যান্য" অ্যাকাউন্ট; অ্যাকাউন্ট ছাড়া লেনদেন এতেই জমা হয়।
  * ভার্সন ৫: খাতের নাম "ধার প্রদান" → "ধার দিছি", "লোন গ্রহণ" → "ধার নিছি"।
  * ভার্সন ৬: নোট টেবিল।
+ * ভার্সন ৭: লেনদেনে কমেন্টস কলাম (ধার ফেরতের নোট)।
  */
-class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6) {
+class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -135,7 +136,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
             "CREATE TABLE txns(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, " +
                 "amount REAL NOT NULL, account_id INTEGER NOT NULL, category TEXT NOT NULL, " +
                 "note TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, debt_id INTEGER, " +
-                "is_payment INTEGER NOT NULL DEFAULT 0, ref TEXT)"
+                "is_payment INTEGER NOT NULL DEFAULT 0, ref TEXT, comment TEXT NOT NULL DEFAULT '')"
         )
         // শুরুর অ্যাকাউন্ট (নাম, ধরন, আইকন)
         val seed = listOf(
@@ -178,6 +179,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
         }
         if (oldVersion < 5) renameDebtCategories(db)
         if (oldVersion < 6) createNotes(db)
+        if (oldVersion < 7) db.execSQL("ALTER TABLE txns ADD COLUMN comment TEXT NOT NULL DEFAULT ''")
     }
 
     private fun createNotes(db: SQLiteDatabase) {
@@ -346,6 +348,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
         isPayment: Boolean = false,
         ref: String? = null,
         date: LocalDateTime? = null,
+        comment: String = "", // ধার ফেরতের নোট (কমেন্টস)
     ) {
         val v = ContentValues().apply {
             put("type", type)
@@ -357,6 +360,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
             if (debtId != null) put("debt_id", debtId) else putNull("debt_id")
             put("is_payment", if (isPayment) 1 else 0)
             if (ref != null) put("ref", ref) else putNull("ref")
+            put("comment", comment)
         }
         db.insertOrThrow("txns", null, v)
     }
@@ -498,7 +502,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
         }
         db.rawQuery(
             """
-            SELECT t.date, t.amount, d.kind, t.id, t.account_id FROM txns t JOIN debts d ON d.id = t.debt_id
+            SELECT t.date, t.amount, d.kind, t.id, t.account_id, t.comment FROM txns t JOIN debts d ON d.id = t.debt_id
             WHERE d.person = ? AND d.kind IN ('lent','loan') AND t.is_payment = 1
             """.trimIndent(),
             arrayOf(person),
@@ -506,7 +510,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
             while (c.moveToNext()) {
                 val kind = c.getString(2)
                 val amount = c.getDouble(1)
-                out += HistoryItem(c.getString(0), repayLabel(kind), amount, true, if (kind == Kind.LENT) -amount else amount, c.getLong(4), "", c.getLong(3))
+                out += HistoryItem(c.getString(0), repayLabel(kind), amount, true, if (kind == Kind.LENT) -amount else amount, c.getLong(4), c.getString(5).orEmpty().trim(), c.getLong(3))
             }
         }
         return out.sortedBy { it.date }
@@ -806,7 +810,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
     }
 
     /** loan/shop পরিশোধ = debit | lent ফেরত পাওয়া = credit */
-    fun pay(debt: Debt, amount: Double, accountId: Long) {
+    fun pay(debt: Debt, amount: Double, accountId: Long, comment: String = "") {
         insertTxn(
             writableDatabase,
             type = if (debt.kind == Kind.LENT) "credit" else "debit",
@@ -820,6 +824,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
             note = debt.person,
             debtId = debt.id,
             isPayment = true,
+            comment = comment,
         )
     }
 
@@ -832,7 +837,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 6)
             "txns", "Transactions",
             linkedMapOf(
                 "id" to 'L', "type" to 'S', "amount" to 'D', "account_id" to 'L', "category" to 'S',
-                "note" to 'S', "date" to 'S', "debt_id" to 'L', "is_payment" to 'L', "ref" to 'S',
+                "note" to 'S', "date" to 'S', "debt_id" to 'L', "is_payment" to 'L', "ref" to 'S', "comment" to 'S',
             ),
         ),
         Triple(
