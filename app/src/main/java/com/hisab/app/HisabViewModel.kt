@@ -237,7 +237,7 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
      * (সে দেবে → lent, আমি দেব → loan)। টাকা পুরনো হিসাব থেকে আগে বাদ যায়;
      * সব শোধের পরেও বাড়তি থাকলে সেটা সবচেয়ে নতুন হিসাবে যায়, ফলে নিট উল্টে গিয়ে অন্য ট্যাবে চলে যায়।
      */
-    fun savePersonEdit(oldName: String, newName: String, payKind: String, splits: List<Pair<Long, Double>>) = exec {
+    fun savePersonEdit(oldName: String, newName: String, payKind: String, splits: List<Pair<Long, Double>>, comment: String = "") = exec {
         if (newName != oldName) {
             db.renameDebtPerson(Kind.LENT, oldName, newName)
             db.renameDebtPerson(Kind.LOAN, oldName, newName)
@@ -251,11 +251,11 @@ class HisabViewModel(app: Application) : AndroidViewModel(app) {
                 val (d, rem) = left[i]
                 if (rem <= 0.0001) continue
                 val part = minOf(rest, rem)
-                db.pay(d, part, accId)
+                db.pay(d, part, accId, comment)
                 left[i] = d to (rem - part)
                 rest -= part
             }
-            if (rest > 0.0001 && left.isNotEmpty()) db.pay(left.last().first, rest, accId)
+            if (rest > 0.0001 && left.isNotEmpty()) db.pay(left.last().first, rest, accId, comment)
         }
     }
 
