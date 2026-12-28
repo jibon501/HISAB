@@ -37,79 +37,113 @@ object TxnPdf {
             if (right) textAlign = Paint.Align.RIGHT
         }
 
+    /** পাতা ভাঙার হিসাব রাখে: বর্তমান পাতা, ক্যানভাস ও y */
+    private class Pg(val doc: PdfDocument) {
+        var no = 1
+        var page: PdfDocument.Page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, no).create())
+        var c: Canvas = page.canvas
+        var y = M
+        fun newPage() {
+            doc.finishPage(page)
+            no++
+            page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, no).create())
+            c = page.canvas
+            y = M
+        }
+        /** দরকারি জায়গা না থাকলে নতুন পাতা */
+        fun need(h: Float) { if (y + h > H - M - 24f) newPage() }
+        fun finish() = doc.finishPage(page)
+    }
+
+    /** একটি লেনদেনের সারি (স্ক্রিনের মতো) */
+    private fun drawRow(g: Pg, t: Txn, i: Int) {
+        val c = g.c
+        val y = g.y
+        val credit = t.type == "credit"
+        val tint = if (t.cleared) Color.GRAY else if (credit) GREEN else RED
+        val strike = t.cleared
+        if (i % 2 == 1) c.drawRect(M - 6f, y, W - M + 6f, y + ROW, Paint().apply { color = Color.argb(18, 0, 0, 0) })
+        val cat = paint(12f, bold = true, color = if (strike) Color.GRAY else Color.BLACK).apply { isStrikeThruText = strike }
+        c.drawText(t.category, M, y + 14f, cat)
+        val x = M + cat.measureText(t.category)
+        if (t.baki) {
+            val p = paint(10f, bold = true, color = if (strike) Color.GRAY else ORANGE).apply { isStrikeThruText = strike }
+            c.drawText("  বাকি", x, y + 14f, p)
+        } else if (t.category in DEBT_CATS && t.note.isNotBlank()) {
+            val p = paint(10f, color = Color.GRAY).apply { isStrikeThruText = strike }
+            c.drawText("  ${t.note}", x, y + 14f, p)
+        }
+        val note = if (t.note.isNotBlank() && !t.baki && t.category !in DEBT_CATS) " • ${t.note}" else ""
+        val bakiNote = if (t.baki && t.note.isNotBlank()) " • ${t.note}" else ""
+        c.drawText(
+            "${fmtDate(t.date)}$note$bakiNote",
+            M, y + 27f,
+            paint(9.5f, color = Color.GRAY).apply { isStrikeThruText = strike },
+        )
+        c.drawText(
+            (if (credit) "+" else "-") + tk(t.amount),
+            W - M, y + 20f,
+            paint(12f, bold = true, color = tint, right = true).apply { isStrikeThruText = strike },
+        )
+        g.y += ROW
+    }
+
+    /** সারিগুলো আঁকে, শেষে "মোট" (জমা − খরচ) */
+    private fun drawSection(g: Pg, rows: List<Txn>) {
+        rows.forEachIndexed { i, t ->
+            g.need(ROW)
+            drawRow(g, t, i)
+        }
+        g.need(30f)
+        g.c.drawLine(M, g.y + 4f, W - M, g.y + 4f, paint(1f, color = Color.LTGRAY))
+        val net = rows.sumOf { if (it.type == "credit") it.amount else -it.amount }
+        g.c.drawText("মোট: ${tk(net)}", W - M, g.y + 22f, paint(12f, bold = true, right = true))
+        g.y += 34f
+    }
+
+    /**
+     * ক্রম: শিরোনাম → সব খাত একসাথে → প্রতিটি খাত আলাদা (উপমোটসহ) → সামারি।
+     * subtitle-এ খাত ও সময়সীমা (শুরুর তারিখ থেকে এক্সপোর্টের তারিখ) থাকে।
+     */
     fun write(out: OutputStream, title: String, subtitle: String, txns: List<Txn>) {
         val doc = PdfDocument()
         try {
-            var pageNo = 1
-            var page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
-            var c = page.canvas
-
-            // শিরোনাম
-            c.drawText(title, M, M + 16f, paint(18f, bold = true))
-            c.drawText(subtitle, M, M + 34f, paint(10f, color = Color.GRAY))
-            var y = M + 46f
-            c.drawLine(M, y, W - M, y, paint(1f, color = Color.LTGRAY))
-            y += 6f
+            val g = Pg(doc)
+            g.c.drawText(title, M, M + 16f, paint(18f, bold = true))
+            g.c.drawText(subtitle, M, M + 34f, paint(10f, color = Color.GRAY))
+            g.y = M + 46f
+            g.c.drawLine(M, g.y, W - M, g.y, paint(1f, color = Color.LTGRAY))
+            g.y += 10f
 
             if (txns.isEmpty()) {
-                c.drawText("কোনো লেনদেন নেই", M, y + 24f, paint(12f))
-            }
+                g.c.drawText("কোনো লেনদেন নেই", M, g.y + 24f, paint(12f))
+            } else {
+                // ১) সব খাত
+                g.c.drawText("সব খাত", M, g.y + 12f, paint(13f, bold = true, color = Color.rgb(0x19, 0x19, 0x70)))
+                g.y += 20f
+                drawSection(g, txns)
 
-            txns.forEachIndexed { i, t ->
-                if (y + ROW > H - M - 24f) {
-                    doc.finishPage(page)
-                    pageNo++
-                    page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
-                    c = page.canvas
-                    y = M
+                // ২) খাত অনুযায়ী আলাদা আলাদা (একটিমাত্র খাত হলে আর দরকার নেই)
+                val groups = txns.groupBy { it.category }
+                if (groups.size > 1) {
+                    groups.entries
+                        .sortedByDescending { e -> e.value.sumOf { it.amount } }
+                        .forEach { (cat, rows) ->
+                            g.need(ROW + 40f)
+                            g.y += 8f
+                            g.c.drawRect(M - 6f, g.y, W - M + 6f, g.y + 22f, Paint().apply { color = Color.argb(30, 25, 25, 112) })
+                            g.c.drawText("খাত: $cat", M, g.y + 15f, paint(12f, bold = true, color = Color.rgb(0x19, 0x19, 0x70)))
+                            g.y += 26f
+                            drawSection(g, rows)
+                        }
                 }
-                val credit = t.type == "credit"
-                val tint = if (t.cleared) Color.GRAY else if (credit) GREEN else RED
-                val strike = t.cleared
-
-                if (i % 2 == 1) c.drawRect(M - 6f, y, W - M + 6f, y + ROW, Paint().apply { color = Color.argb(18, 0, 0, 0) })
-
-                val cat = paint(12f, bold = true, color = if (strike) Color.GRAY else Color.BLACK).apply { isStrikeThruText = strike }
-                c.drawText(t.category, M, y + 14f, cat)
-                var x = M + cat.measureText(t.category)
-                if (t.baki) {
-                    val p = paint(10f, bold = true, color = if (strike) Color.GRAY else ORANGE).apply { isStrikeThruText = strike }
-                    c.drawText("  বাকি", x, y + 14f, p)
-                } else if (t.category in DEBT_CATS && t.note.isNotBlank()) {
-                    val p = paint(10f, color = Color.GRAY).apply { isStrikeThruText = strike }
-                    c.drawText("  ${t.note}", x, y + 14f, p)
+                // ৩) সামারি (নতুন পাতায়)
+                if (txns.any { it.category != "ট্রান্সফার" }) {
+                    g.newPage()
+                    writeSummary(g, txns)
                 }
-                val note = if (t.note.isNotBlank() && !t.baki && t.category !in DEBT_CATS) " • ${t.note}" else ""
-                val bakiNote = if (t.baki && t.note.isNotBlank()) " • ${t.note}" else ""
-                c.drawText(
-                    "${fmtDate(t.date)}$note$bakiNote",
-                    M, y + 27f,
-                    paint(9.5f, color = Color.GRAY).apply { isStrikeThruText = strike },
-                )
-                c.drawText(
-                    (if (credit) "+" else "-") + tk(t.amount),
-                    W - M, y + 20f,
-                    paint(12f, bold = true, color = tint, right = true).apply { isStrikeThruText = strike },
-                )
-                y += ROW
             }
-
-            // মোট (জমা − খরচ), স্ক্রিনের নিচের "মোট" এর মতো
-            if (txns.isNotEmpty()) {
-                if (y + 30f > H - M) {
-                    doc.finishPage(page)
-                    pageNo++
-                    page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
-                    c = page.canvas
-                    y = M
-                }
-                c.drawLine(M, y + 4f, W - M, y + 4f, paint(1f, color = Color.LTGRAY))
-                val net = txns.sumOf { if (it.type == "credit") it.amount else -it.amount }
-                c.drawText("মোট: ${tk(net)}", W - M, y + 22f, paint(12f, bold = true, right = true))
-            }
-            doc.finishPage(page)
-            // সবশেষে সামারি পাতা: খাত-ভিত্তিক মোট, বৃত্ত চার্ট, মোট আয়-ব্যয়
-            writeSummary(doc, pageNo + 1, txns)
+            g.finish()
             doc.writeTo(out)
         } finally {
             doc.close()
@@ -124,7 +158,7 @@ object TxnPdf {
     )
 
     /** সামারি: ট্রান্সফার বাদে (ট্রান্সফার একই টাকার আসা-যাওয়া, আয়-ব্যয় নয়) */
-    private fun writeSummary(doc: PdfDocument, startNo: Int, all: List<Txn>) {
+    private fun writeSummary(g: Pg, all: List<Txn>) {
         val txns = all.filter { it.category != "ট্রান্সফার" }
         if (txns.isEmpty()) return
         val income = txns.filter { it.type == "credit" }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
@@ -132,25 +166,17 @@ object TxnPdf {
         val totalIn = income.values.sum()
         val totalOut = expense.values.sum()
 
-        var pageNo = startNo
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
-        var c = page.canvas
-        fun newPage() {
-            doc.finishPage(page)
-            pageNo++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
-            c = page.canvas
-        }
-
-        c.drawText("সামারি", M, M + 16f, paint(18f, bold = true))
-        c.drawText("ট্রান্সফার বাদে", M, M + 34f, paint(10f, color = Color.GRAY))
-        var y = M + 46f
-        c.drawLine(M, y, W - M, y, paint(1f, color = Color.LTGRAY))
+        fun newPage() = g.newPage()
+        var y = g.y
+        g.c.drawText("সামারি", M, M + 16f, paint(18f, bold = true))
+        g.c.drawText("ট্রান্সফার বাদে", M, M + 34f, paint(10f, color = Color.GRAY))
+        y = M + 46f
+        g.c.drawLine(M, y, W - M, y, paint(1f, color = Color.LTGRAY))
         y += 16f
 
         // বৃত্ত চার্ট: খরচের খাত অনুযায়ী (বড় ৮টি, বাকিগুলো "অন্যান্য খাত")
         if (totalOut > 0) {
-            c.drawText("খরচের খাত অনুযায়ী ভাগ", M, y + 12f, paint(12f, bold = true))
+            g.c.drawText("খরচের খাত অনুযায়ী ভাগ", M, y + 12f, paint(12f, bold = true))
             y += 22f
             val sorted = expense.entries.sortedByDescending { it.value }
             val top = sorted.take(8).map { it.key to it.value }.toMutableList()
@@ -163,74 +189,84 @@ object TxnPdf {
             var start = -90f
             top.forEachIndexed { i, (_, v) ->
                 val sweep = (v / totalOut * 360.0).toFloat()
-                c.drawArc(oval, start, sweep, true, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PALETTE[i % PALETTE.size] })
+                g.c.drawArc(oval, start, sweep, true, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PALETTE[i % PALETTE.size] })
                 start += sweep
             }
             // ডানে ব্যাখ্যা: রঙ, খাত, শতাংশ
             var ly = y + 8f
             top.forEachIndexed { i, (name, v) ->
-                c.drawRect(cx + r + 24f, ly - 9f, cx + r + 34f, ly + 1f, Paint().apply { color = PALETTE[i % PALETTE.size] })
-                c.drawText("$name  ${"%.1f".format(v / totalOut * 100)}%", cx + r + 40f, ly, paint(10.5f))
-                c.drawText(tk(v), W - M, ly, paint(10.5f, color = Color.GRAY, right = true))
+                g.c.drawRect(cx + r + 24f, ly - 9f, cx + r + 34f, ly + 1f, Paint().apply { color = PALETTE[i % PALETTE.size] })
+                g.c.drawText("$name  ${"%.1f".format(v / totalOut * 100)}%", cx + r + 40f, ly, paint(10.5f))
+                g.c.drawText(tk(v), W - M, ly, paint(10.5f, color = Color.GRAY, right = true))
                 ly += 16f
             }
             y += maxOf(r * 2, top.size * 16f) + 20f
         }
 
         // খাত-ভিত্তিক মোট সারণি: খাত | আয় | ব্যয়
-        if (y + 60f > H - M) { newPage(); y = M }
-        c.drawText("সব খাতের মোট", M, y + 12f, paint(12f, bold = true))
+        if (y + 60f > H - M) { newPage(); y = g.y }
+        g.c.drawText("সব খাতের মোট", M, y + 12f, paint(12f, bold = true))
         y += 20f
-        c.drawText("আয়", W - M - 110f, y + 4f, paint(10f, bold = true, color = GREEN, right = true))
-        c.drawText("ব্যয়", W - M, y + 4f, paint(10f, bold = true, color = RED, right = true))
+        g.c.drawText("আয়", W - M - 110f, y + 4f, paint(10f, bold = true, color = GREEN, right = true))
+        g.c.drawText("ব্যয়", W - M, y + 4f, paint(10f, bold = true, color = RED, right = true))
         y += 10f
-        c.drawLine(M, y, W - M, y, paint(1f, color = Color.LTGRAY))
+        g.c.drawLine(M, y, W - M, y, paint(1f, color = Color.LTGRAY))
         val cats = (income.keys + expense.keys).distinct().sortedByDescending { (income[it] ?: 0.0) + (expense[it] ?: 0.0) }
         cats.forEachIndexed { i, cat ->
-            if (y + 22f > H - M - 90f) { newPage(); y = M }
-            if (i % 2 == 1) c.drawRect(M - 6f, y, W - M + 6f, y + 22f, Paint().apply { color = Color.argb(18, 0, 0, 0) })
-            c.drawText(cat, M, y + 15f, paint(11f))
-            income[cat]?.let { c.drawText(tk(it), W - M - 110f, y + 15f, paint(11f, color = GREEN, right = true)) }
-            expense[cat]?.let { c.drawText(tk(it), W - M, y + 15f, paint(11f, color = RED, right = true)) }
+            if (y + 22f > H - M - 90f) { newPage(); y = g.y }
+            if (i % 2 == 1) g.c.drawRect(M - 6f, y, W - M + 6f, y + 22f, Paint().apply { color = Color.argb(18, 0, 0, 0) })
+            g.c.drawText(cat, M, y + 15f, paint(11f))
+            income[cat]?.let { g.c.drawText(tk(it), W - M - 110f, y + 15f, paint(11f, color = GREEN, right = true)) }
+            expense[cat]?.let { g.c.drawText(tk(it), W - M, y + 15f, paint(11f, color = RED, right = true)) }
             y += 22f
         }
 
         // সবশেষে: মোট আয়, মোট ব্যয়, নিট (আয় − ব্যয়)
-        if (y + 90f > H - M) { newPage(); y = M }
-        c.drawLine(M, y + 4f, W - M, y + 4f, paint(1f, color = Color.LTGRAY))
+        if (y + 90f > H - M) { newPage(); y = g.y }
+        g.c.drawLine(M, y + 4f, W - M, y + 4f, paint(1f, color = Color.LTGRAY))
         y += 24f
-        c.drawText("মোট আয়", M, y, paint(12f, bold = true))
-        c.drawText("+" + tk(totalIn), W - M, y, paint(12f, bold = true, color = GREEN, right = true))
+        g.c.drawText("মোট আয়", M, y, paint(12f, bold = true))
+        g.c.drawText("+" + tk(totalIn), W - M, y, paint(12f, bold = true, color = GREEN, right = true))
         y += 20f
-        c.drawText("মোট ব্যয়", M, y, paint(12f, bold = true))
-        c.drawText("-" + tk(totalOut), W - M, y, paint(12f, bold = true, color = RED, right = true))
+        g.c.drawText("মোট ব্যয়", M, y, paint(12f, bold = true))
+        g.c.drawText("-" + tk(totalOut), W - M, y, paint(12f, bold = true, color = RED, right = true))
         y += 20f
-        c.drawLine(M, y - 12f, W - M, y - 12f, paint(1f, color = Color.LTGRAY))
+        g.c.drawLine(M, y - 12f, W - M, y - 12f, paint(1f, color = Color.LTGRAY))
         val net = totalIn - totalOut
-        c.drawText("নিট (আয় − ব্যয়)", M, y + 4f, paint(13f, bold = true))
-        c.drawText(tk(net), W - M, y + 4f, paint(13f, bold = true, color = if (net >= 0) GREEN else RED, right = true))
-        doc.finishPage(page)
+        g.c.drawText("নিট (আয় − ব্যয়)", M, y + 4f, paint(13f, bold = true))
+        g.c.drawText(tk(net), W - M, y + 4f, paint(13f, bold = true, color = if (net >= 0) GREEN else RED, right = true))
     }
 
-    /** গ্যালারির জন্য: PDF-এর প্রতিটি পাতা একটি ছবি (সাদা ব্যাকগ্রাউন্ড, ২ গুণ রেজোলিউশন) */
-    fun toBitmaps(ctx: Context, title: String, subtitle: String, txns: List<Txn>): List<Bitmap> {
+    /**
+     * গ্যালারির জন্য: PDF-এর সব পাতা উপর-নিচ জুড়ে একটিমাত্র লম্বা ছবি (সাদা ব্যাকগ্রাউন্ড)।
+     * পাতা বেশি হলে মেমোরি বাঁচাতে রেজোলিউশন নিজে থেকে কমে (সর্বোচ্চ ২ গুণ)
+     */
+    fun toSingleBitmap(ctx: Context, title: String, subtitle: String, txns: List<Txn>): Bitmap {
         val tmp = File.createTempFile("txn", ".pdf", ctx.cacheDir)
         try {
             tmp.outputStream().use { write(it, title, subtitle, txns) }
-            val result = mutableListOf<Bitmap>()
             ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 PdfRenderer(fd).use { r ->
-                    for (i in 0 until r.pageCount) {
+                    val n = r.pageCount
+                    val maxPixels = 24_000_000.0
+                    val scale = minOf(2.0, Math.sqrt(maxPixels / (W.toDouble() * H * n))).toFloat().coerceAtLeast(0.6f)
+                    val pw = (W * scale).toInt()
+                    val ph = (H * scale).toInt()
+                    val out = Bitmap.createBitmap(pw, ph * n, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(out)
+                    canvas.drawColor(Color.WHITE)
+                    for (i in 0 until n) {
                         r.openPage(i).use { pg ->
-                            val bmp = Bitmap.createBitmap(pg.width * 2, pg.height * 2, Bitmap.Config.ARGB_8888)
+                            val bmp = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
                             Canvas(bmp).drawColor(Color.WHITE)
                             pg.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            result += bmp
+                            canvas.drawBitmap(bmp, 0f, (i * ph).toFloat(), null)
+                            bmp.recycle()
                         }
                     }
+                    return out
                 }
             }
-            return result
         } finally {
             tmp.delete()
         }
