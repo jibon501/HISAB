@@ -169,24 +169,28 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
                 showPdf = false
                 // ফাইল বাছাই ছাড়াই সরাসরি Documents/আমার হিসাব ফোল্ডারে সেভ
                 val list = vm.txnsFor(cat).filter { month == null || it.date.startsWith(month) }
-                val sub = "খাত: ${cat ?: "সব"} • মাস: ${month?.let { monthLabel(it) } ?: "সব"}"
-                val stamp = "${LocalDate.now()}-${LocalTime.now().toString().take(8).replace(":", "")}"
+                // সময়সীমা: তালিকার সবচেয়ে পুরনো লেনদেনের তারিখ থেকে এক্সপোর্টের তারিখ
+                val fmt = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy")
+                val today = LocalDate.now()
+                val from = list.minOfOrNull { it.date.take(10) }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
+                val sub = "খাত: ${cat ?: "সব"} • লগবুকের মাস: ${from.format(fmt)} থেকে ${today.format(fmt)}"
+                // ফাইলের নাম: dd-mm-yyyy-১, ২, ৩ ... (একই দিনে একাধিকবার করলে নম্বর বাড়ে)
+                val day = today.format(fmt)
                 if (gallery) {
-                    // প্রতিটি পাতা একটি ছবি হয়ে গ্যালারির "আমার হিসাব" অ্যালবামে যায়
+                    // সব পাতা জুড়ে একটিমাত্র ছবি, গ্যালারির "আমার হিসাব" অ্যালবামে
                     val ok = runCatching {
-                        val pages = TxnPdf.toBitmaps(ctx, "লগবুক", sub, list)
-                        pages.forEachIndexed { i, bmp ->
-                            saveToMedia(ctx, "logbook-$stamp-${i + 1}.png", "image/png", Environment.DIRECTORY_PICTURES) {
-                                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-                            }
-                            bmp.recycle()
+                        val bmp = TxnPdf.toSingleBitmap(ctx, "লগবুক", sub, list)
+                        val n = nextIndex(ctx, Environment.DIRECTORY_PICTURES, day, "png")
+                        saveToMedia(ctx, "$day-$n.png", "image/png", Environment.DIRECTORY_PICTURES) {
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                         }
-                        pages.size
-                    }
-                    ctx.toast(ok.fold({ "গ্যালারিতে ${it}টি ছবি সেভ হয়েছে" }, { "ছবি করা গেল না" }))
+                        bmp.recycle()
+                    }.isSuccess
+                    ctx.toast(if (ok) "ছবি গ্যালারিতে সেভ হয়েছে" else "ছবি করা গেল না")
                 } else {
                     val ok = runCatching {
-                        saveToMedia(ctx, "logbook-$stamp.pdf", "application/pdf", Environment.DIRECTORY_DOCUMENTS) {
+                        val n = nextIndex(ctx, Environment.DIRECTORY_DOCUMENTS, day, "pdf")
+                        saveToMedia(ctx, "$day-$n.pdf", "application/pdf", Environment.DIRECTORY_DOCUMENTS) {
                             TxnPdf.write(it, "লগবুক", sub, list)
                         }
                     }.isSuccess
@@ -242,6 +246,27 @@ private fun saveToMedia(ctx: Context, name: String, mime: String, dir: String, w
         android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), arrayOf(mime), null)
     }
 }
+
+/** "আমার হিসাব" ফোল্ডারে সেই দিনের (dd-MM-yyyy) ফাইলগুলোর পরের নম্বর: প্রথমটা ১, তারপর ২, ৩... */
+private fun nextIndex(ctx: Context, dir: String, day: String, ext: String): Int = runCatching {
+    val folder = "আমার হিসাব"
+    val re = Regex("^" + Regex.escape(day) + "-(\\d+)\\." + ext + "$")
+    val names = mutableListOf<String>()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val collection = if (dir == Environment.DIRECTORY_PICTURES) MediaStore.Images.Media.getContentUri("external")
+        else MediaStore.Files.getContentUri("external")
+        ctx.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+            arrayOf("$dir/$folder%", "$day-%.$ext"),
+            null,
+        )?.use { c -> while (c.moveToNext()) names += c.getString(0) }
+    } else {
+        File(Environment.getExternalStoragePublicDirectory(dir), folder).list()?.let { names += it }
+    }
+    (names.mapNotNull { re.find(it)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0) + 1
+}.getOrDefault(1)
 
 /** যে খাতের সারিতে ব্যক্তির নাম (কার থেকে নেওয়া / কাকে দেওয়া) ছোট করে দেখানো হয় */
 internal val DEBT_CATS = setOf("ধার নিছি", "ধার দিছি", "লোন পরিশোধ", "ধার ফেরত", "দোকান বাকি পরিশোধ")
