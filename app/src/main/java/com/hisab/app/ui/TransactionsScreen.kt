@@ -165,16 +165,33 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
         PdfDialog(
             vm = vm,
             onDismiss = { showPdf = false },
-            onExport = { cat, month ->
+            onExport = { cat, month, gallery ->
                 showPdf = false
                 // ফাইল বাছাই ছাড়াই সরাসরি Documents/আমার হিসাব ফোল্ডারে সেভ
                 val list = vm.txnsFor(cat).filter { month == null || it.date.startsWith(month) }
                 val sub = "খাত: ${cat ?: "সব"} • মাস: ${month?.let { monthLabel(it) } ?: "সব"}"
-                val name = "logbook-${LocalDate.now()}-${LocalTime.now().toString().take(8).replace(":", "")}.pdf"
-                val ok = runCatching {
-                    saveToDocuments(ctx, name, "application/pdf") { TxnPdf.write(it, "লগবুক", sub, list) }
-                }.isSuccess
-                ctx.toast(if (ok) "PDF সেভ হয়েছে: Documents/আমার হিসাব" else "PDF করা গেল না")
+                val stamp = "${LocalDate.now()}-${LocalTime.now().toString().take(8).replace(":", "")}"
+                if (gallery) {
+                    // প্রতিটি পাতা একটি ছবি হয়ে গ্যালারির "আমার হিসাব" অ্যালবামে যায়
+                    val ok = runCatching {
+                        val pages = TxnPdf.toBitmaps(ctx, "লগবুক", sub, list)
+                        pages.forEachIndexed { i, bmp ->
+                            saveToMedia(ctx, "logbook-$stamp-${i + 1}.png", "image/png", Environment.DIRECTORY_PICTURES) {
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                            bmp.recycle()
+                        }
+                        pages.size
+                    }
+                    ctx.toast(ok.fold({ "গ্যালারিতে ${it}টি ছবি সেভ হয়েছে" }, { "ছবি করা গেল না" }))
+                } else {
+                    val ok = runCatching {
+                        saveToMedia(ctx, "logbook-$stamp.pdf", "application/pdf", Environment.DIRECTORY_DOCUMENTS) {
+                            TxnPdf.write(it, "লগবুক", sub, list)
+                        }
+                    }.isSuccess
+                    ctx.toast(if (ok) "PDF সেভ হয়েছে: Documents/আমার হিসাব" else "PDF করা গেল না")
+                }
             },
         )
     }
@@ -200,22 +217,29 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
     }
 }
 
-/** ফাইলটি Documents/আমার হিসাব ফোল্ডারে লেখে (Android ১০+ এ MediaStore, পুরনোতে সরাসরি ফোল্ডার) */
-private fun saveToDocuments(ctx: Context, name: String, mime: String, write: (OutputStream) -> Unit) {
+/**
+ * ফাইলটি "আমার হিসাব" ফোল্ডারে লেখে: dir = Documents (PDF) বা Pictures (গ্যালারির ছবি)।
+ * Android ১০+ এ MediaStore, পুরনোতে সরাসরি ফোল্ডার
+ */
+private fun saveToMedia(ctx: Context, name: String, mime: String, dir: String, write: (OutputStream) -> Unit) {
     val folder = "আমার হিসাব"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$folder")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$folder")
         }
-        val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
-            ?: error("insert failed")
+        val collection = if (dir == Environment.DIRECTORY_PICTURES) MediaStore.Images.Media.getContentUri("external")
+        else MediaStore.Files.getContentUri("external")
+        val uri = ctx.contentResolver.insert(collection, values) ?: error("insert failed")
         ctx.contentResolver.openOutputStream(uri)!!.use(write)
     } else {
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), folder)
-        dir.mkdirs()
-        File(dir, name).outputStream().use(write)
+        val d = File(Environment.getExternalStoragePublicDirectory(dir), folder)
+        d.mkdirs()
+        val f = File(d, name)
+        f.outputStream().use(write)
+        // গ্যালারি/ফাইল অ্যাপে যেন দেখা যায়
+        android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), arrayOf(mime), null)
     }
 }
 
@@ -592,7 +616,7 @@ private fun monthLabel(ym: String): String {
 
 /** PDF এক্সপোর্টের অপশন: খাত ও মাস (দুটোই "সব" রাখা যায়) */
 @Composable
-private fun PdfDialog(vm: HisabViewModel, onDismiss: () -> Unit, onExport: (category: String?, month: String?) -> Unit) {
+private fun PdfDialog(vm: HisabViewModel, onDismiss: () -> Unit, onExport: (category: String?, month: String?, gallery: Boolean) -> Unit) {
     val allCat = "সব খাত"
     val allMonth = "সব মাস"
     val months = remember { vm.txnsFor(null).map { it.date.take(7) }.distinct().sortedDescending() }
@@ -618,12 +642,17 @@ private fun PdfDialog(vm: HisabViewModel, onDismiss: () -> Unit, onExport: (cate
                 ) { month = it }
             }
         },
+        // বাটন: PDF (Documents-এ) | GALLERY (ছবি হয়ে গ্যালারিতে) | বাতিল
         confirmButton = {
-            TextButton(onClick = {
+            val go = { gallery: Boolean ->
                 val key = months.firstOrNull { monthLabel(it) == month }
-                onExport(if (cat == allCat) null else cat, key)
-            }) { Text("এক্সপোর্ট") }
+                onExport(if (cat == allCat) null else cat, key, gallery)
+            }
+            Row {
+                TextButton(onClick = { go(false) }) { Text("PDF") }
+                TextButton(onClick = { go(true) }) { Text("GALLERY") }
+                TextButton(onClick = onDismiss) { Text("বাতিল") }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("বাতিল") } },
     )
 }
