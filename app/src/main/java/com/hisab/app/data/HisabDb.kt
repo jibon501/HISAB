@@ -526,7 +526,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7)
      * লেনদেনের পরিমাণ ও তারিখ বদল। id ঋণাত্মক হলে বাকি খরচ।
      * ট্রান্সফারের দুই দিকই বদলায়; ধারের মূল লেনদেন বদলালে ধারের মোট ও তারিখও মিলিয়ে দেওয়া হয়।
      */
-    fun updateTxn(id: Long, amount: Double, date: LocalDate, accountId: Long? = null) {
+    fun updateTxn(id: Long, amount: Double, date: LocalDate, accountId: Long? = null, comment: String? = null) {
         writableDatabase.transaction<Unit> {
             if (id < 0) {
                 val debtId = (-id).toString()
@@ -552,6 +552,8 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7)
                 put("amount", amount)
                 put("date", withDate(row[3], date))
                 if (accountId != null && ref == null) put("account_id", accountId)
+                // ফেরতের নোট (null = বদলাবে না)
+                if (comment != null && isPayment) put("comment", comment)
             }
             if (ref != null) update("txns", v, "ref = ?", arrayOf(ref))
             else update("txns", v, "id = ?", arrayOf(id.toString()))
@@ -608,7 +610,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7)
      * ধার-খাতার প্রথম এন্ট্রি (দেওয়া/নেওয়া) এডিট: মোট ও তারিখ বদলায়।
      * একাধিক অ্যাকাউন্টে ভাগ থাকলে ভাগগুলো আগের অনুপাতেই নতুন মোটে মেলানো হয়।
      */
-    fun updateDebtEntry(debtId: Long, amount: Double, date: LocalDate, accountId: Long? = null) {
+    fun updateDebtEntry(debtId: Long, amount: Double, date: LocalDate, accountId: Long? = null, comment: String? = null) {
         writableDatabase.transaction<Unit> {
             val id = debtId.toString()
             val oldDate = rawQuery("SELECT date FROM debts WHERE id = ?", arrayOf(id)).use { c ->
@@ -635,7 +637,11 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7)
             }
             update(
                 "debts",
-                ContentValues().apply { put("total", amount); put("date", newDate) },
+                ContentValues().apply {
+                    put("total", amount); put("date", newDate)
+                    // দেওয়া/নেওয়ার নোট (null = বদলাবে না)
+                    if (comment != null) put("note", comment)
+                },
                 "id = ?", arrayOf(id),
             )
         }
