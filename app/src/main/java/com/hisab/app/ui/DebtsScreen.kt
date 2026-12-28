@@ -222,7 +222,7 @@ private fun DebtsPane(vm: HisabViewModel, kind: String, addTick: Int) {
                 editPerson = null
             },
             allAccounts = vm.accounts,
-            onEditEntry = { ref, amount, date, accountId -> vm.editHistoryEntry(ref, amount, date, accountId) },
+            onEditEntry = { ref, amount, date, accountId, note -> vm.editHistoryEntry(ref, amount, date, accountId, note) },
             onDeleteEntry = { ref -> vm.deleteTxn(ref) },
             onDelete = {
                 vm.deletePerson(r.person)
@@ -249,7 +249,7 @@ private fun DebtEditDialog(
     onSave: (name: String, note: String, splits: List<Pair<Long, Double>>) -> Unit,
     onNewDebt: (kind: String, name: String, note: String, splits: List<Pair<Long?, Double>>) -> Unit,
     allAccounts: List<Account>, // লাইন এডিটে অ্যাকাউন্ট বদলানোর জন্য
-    onEditEntry: (ref: Long, amount: Double, date: java.time.LocalDate, accountId: Long?) -> Unit,
+    onEditEntry: (ref: Long, amount: Double, date: java.time.LocalDate, accountId: Long?, note: String) -> Unit,
     onDeleteEntry: (ref: Long) -> Unit, // লাইন মোছা (ref ঋণাত্মক = পুরো ধার, ধনাত্মক = একটি ফেরত)
     onDelete: () -> Unit,
 ) {
@@ -314,7 +314,10 @@ private fun DebtEditDialog(
     )
 
     editingEntry?.let { h ->
+        // এডিটের সময় নোটও বদলানো যায়
+        val noteState = remember(h) { mutableStateOf(h.comment) }
         EditEntryDialog(
+            note = noteState,
             title = h.label,
             initialAmount = h.amount,
             initialDate = h.date,
@@ -328,7 +331,7 @@ private fun DebtEditDialog(
                 editingEntry = null
             },
             onSave = { amount, date, accountId ->
-                onEditEntry(h.ref, amount, date, accountId)
+                onEditEntry(h.ref, amount, date, accountId, noteState.value.trim())
                 editingEntry = null
             },
         )

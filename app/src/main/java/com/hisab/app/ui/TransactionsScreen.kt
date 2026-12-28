@@ -76,6 +76,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.PictureAsPdf
 import com.hisab.app.data.Account
 import com.hisab.app.data.Txn
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.runtime.MutableState
+import java.io.File
+import java.io.OutputStream
+import java.time.LocalTime
 
 private val GREEN = Color(0xFF2E7D32)
 private val RED = Color(0xFFC62828)
@@ -87,22 +96,7 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
     var showCats by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Txn?>(null) }
     var showPdf by remember { mutableStateOf(false) }
-    // PDF-এর জন্য বাছা খাত ও মাস (ফাইল বাছাইয়ের পর কাজে লাগে)
-    var pdfOpts by remember { mutableStateOf<Pair<String?, String?>>(null to null) }
     val ctx = LocalContext.current
-    val pdfLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/pdf"),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val (cat, month) = pdfOpts
-            val list = vm.txnsFor(cat).filter { month == null || it.date.startsWith(month) }
-            val sub = "খাত: ${cat ?: "সব"} • মাস: ${month?.let { monthLabel(it) } ?: "সব"}"
-            val ok = runCatching {
-                ctx.contentResolver.openOutputStream(uri)!!.use { TxnPdf.write(it, "লগবুক", sub, list) }
-            }.isSuccess
-            ctx.toast(if (ok) "PDF এক্সপোর্ট হয়েছে" else "PDF করা গেল না")
-        }
-    }
 
     Scaffold(
         // উপরের স্ট্যাটাস বারের জায়গা আলাদা করে যোগ করা হয় না (নইলে দ্বিগুণ ফাঁকা হয়)
@@ -172,9 +166,15 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
             vm = vm,
             onDismiss = { showPdf = false },
             onExport = { cat, month ->
-                pdfOpts = cat to month
                 showPdf = false
-                pdfLauncher.launch("logbook-${LocalDate.now()}.pdf")
+                // ফাইল বাছাই ছাড়াই সরাসরি Documents/আমার হিসাব ফোল্ডারে সেভ
+                val list = vm.txnsFor(cat).filter { month == null || it.date.startsWith(month) }
+                val sub = "খাত: ${cat ?: "সব"} • মাস: ${month?.let { monthLabel(it) } ?: "সব"}"
+                val name = "logbook-${LocalDate.now()}-${LocalTime.now().toString().take(8).replace(":", "")}.pdf"
+                val ok = runCatching {
+                    saveToDocuments(ctx, name, "application/pdf") { TxnPdf.write(it, "লগবুক", sub, list) }
+                }.isSuccess
+                ctx.toast(if (ok) "PDF সেভ হয়েছে: Documents/আমার হিসাব" else "PDF করা গেল না")
             },
         )
     }
@@ -197,6 +197,25 @@ fun TransactionsScreen(vm: HisabViewModel, addTick: Int = 0) {
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("বাতিল") } },
         )
+    }
+}
+
+/** ফাইলটি Documents/আমার হিসাব ফোল্ডারে লেখে (Android ১০+ এ MediaStore, পুরনোতে সরাসরি ফোল্ডার) */
+private fun saveToDocuments(ctx: Context, name: String, mime: String, write: (OutputStream) -> Unit) {
+    val folder = "আমার হিসাব"
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/$folder")
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
+            ?: error("insert failed")
+        ctx.contentResolver.openOutputStream(uri)!!.use(write)
+    } else {
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), folder)
+        dir.mkdirs()
+        File(dir, name).outputStream().use(write)
     }
 }
 
@@ -477,6 +496,7 @@ internal fun EditEntryDialog(
     initialAccountId: Long? = null, // null হলে (একাধিক ভাগ) অ্যাকাউন্ট বদলানো যায় না
     accountLabel: String = "অ্যাকাউন্ট",
     onDelete: (() -> Unit)? = null, // দিলে "বাতিল"-এর জায়গায় "মুছুন" বাটন আসে (চাপলে আগে নিশ্চিত করে)
+    note: MutableState<String>? = null, // দিলে "নোট (কমেন্টস)" ঘর দেখায়; সংরক্ষণে এই মানই নেওয়া হয়
     onSave: (amount: Double, date: LocalDate, accountId: Long?) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -511,6 +531,7 @@ internal fun EditEntryDialog(
                 fieldText = { it.name },
             ) { account = it }
         }
+        if (note != null) TextInput(note.value, { note.value = it }, "নোট (কমেন্টস)")
         OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.fillMaxWidth()) {
             Text("তারিখ: ${fmtDate(date.toString())}")
         }

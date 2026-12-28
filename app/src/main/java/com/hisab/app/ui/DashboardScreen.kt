@@ -192,7 +192,8 @@ private fun DetailDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         text = {
-            Column {
+            Box {
+            Column(Modifier.padding(bottom = if (onAdd != null) 48.dp else 0.dp)) {
                 Text(
                     "মোট: ${tk(rows.sumOf { it.value })}",
                     style = MaterialTheme.typography.titleMedium,
@@ -240,14 +241,16 @@ private fun DetailDialog(
                         }
                     }
                 }
-                // বক্সের নিচে মাঝখানে "+": নতুন লেনদেন
-                if (onAdd != null) {
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                        FilledTonalIconButton(onClick = onAdd) {
-                            Icon(Icons.Default.Add, contentDescription = "নতুন লেনদেন")
-                        }
-                    }
+            }
+            // বক্সের নিচে একদম ডানে হালকা ভাসমান "+": নতুন লেনদেন
+            if (onAdd != null) {
+                FilledTonalIconButton(
+                    onClick = onAdd,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "নতুন লেনদেন")
                 }
+            }
             }
         },
         // বক্সের বাইরে চাপলে বা ব্যাক দিলে বন্ধ হয়, আলাদা বাটন নেই
