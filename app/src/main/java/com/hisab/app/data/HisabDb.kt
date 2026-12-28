@@ -118,8 +118,9 @@ fun repayLabel(kind: String): String = if (kind == Kind.LENT) "ফেরত ন�
  * ভার্সন ৫: খাতের নাম "ধার প্রদান" → "ধার দিছি", "লোন গ্রহণ" → "ধার নিছি"।
  * ভার্সন ৬: নোট টেবিল।
  * ভার্সন ৭: লেনদেনে কমেন্টস কলাম (ধার ফেরতের নোট)।
+ * ভার্সন ৮: খাতের নাম "ধার ফেরত" → "ধার ফেরত নিয়েছি"।
  */
-class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7) {
+class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -179,6 +180,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7)
         }
         if (oldVersion < 5) renameDebtCategories(db)
         if (oldVersion < 6) createNotes(db)
+        if (oldVersion < 8) db.execSQL("UPDATE txns SET category = 'ধার ফেরত নিয়েছি' WHERE category = 'ধার ফেরত'")
         if (oldVersion < 7) db.execSQL("ALTER TABLE txns ADD COLUMN comment TEXT NOT NULL DEFAULT ''")
     }
 
@@ -823,7 +825,7 @@ class HisabDb(context: Context) : SQLiteOpenHelper(context, "hisab.db", null, 7)
             amount = amount,
             accountId = accountId,
             category = when (debt.kind) {
-                Kind.LENT -> "ধার ফেরত"
+                Kind.LENT -> "ধার ফেরত নিয়েছি"
                 Kind.LOAN -> "লোন পরিশোধ"
                 else -> "দোকান বাকি পরিশোধ"
             },
